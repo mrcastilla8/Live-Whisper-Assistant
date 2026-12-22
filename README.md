@@ -171,3 +171,15 @@ python test_process_loopback.py --pid 12345 --secs 5
 ## Licencia
 
 Distribuido bajo la Licencia MIT. Consulta el archivo `LICENSE` para más información.
+
+## Apariencia y pruebas de la interfaz
+
+El primer arranque mantiene el tema oscuro. El botón del encabezado indica el tema al que puedes cambiar. La ventana conserva la elección en QSettings (LiveWhisper / Assistant, clave ui/theme). Cambiar el tema actualiza los controles y el historial existente. Las filas pasan a una columna por debajo de 820 píxeles lógicos.
+
+Para uso normal continúa con `python bootstrap.py`. El motor se carga antes de Qt. Las siguientes herramientas independientes solo requieren PyQt6 y no enumeran procesos ni cargan el modelo.
+
+- `python -m unittest -v test_ui` comprueba contraste, foco, puntero, estados deshabilitados, sesión simulada, idioma, errores, copia, historial, desplazamiento, tamaños y persistencia temporal.
+- `python demo_ui.py` guarda las imágenes de la ventana mediante QWidget.grab en [evidencias](evidencias). Usa seis mensajes ficticios con horas fijas, sin audio ni inferencia. La barra de estado identifica la demostración.
+- Para reproducir [el estado anterior](evidencias/antes.png), ejecutar el mismo demo_ui.py junto al main.py de cc24d5244770d4e1f02a9377eb9568480b0662fd en una carpeta separada.
+
+Las evidencias se tomaron con Windows al 125 %, Python 3.13 y PyQt6 6.10.2. Con esa escala de base, definir QT_SCALE_FACTOR=1.2 únicamente para el proceso de prueba produce 150 % efectivo. Guardar las variantes con sufijo -150 antes de volver a generar las imágenes al 125 %. Usar otro factor si el monitor parte de una escala diferente.
