@@ -22,7 +22,7 @@ A diferencia de las herramientas convencionales basadas en micrófonos o "Mezcla
   - **Detección de Actividad de Voz (VAD) basada en RMS:** Buffer acumulativo con pre-roll dinámico y solapamiento contextual (*overlap*) para evitar que se corten inicios y finales de palabras.
   - **Filtro Anti-Alucinaciones:** Supresión de bucles de subtítulos y artefactos conocidos de Whisper ante segmentos de silencio prolongado.
 - **Interfaz Gráfica Moderna (PyQt6):**
-  - Tema oscuro profesional con visualizador de audio animado en vivo.
+  - Temas claro y oscuro con visualizador de audio animado en vivo.
   - Transcripción sincronizada en tiempo real con código de color por idioma detectado.
   - Registro y guardado automático de sesiones completas en texto formateado.
 
@@ -75,10 +75,10 @@ WASAPI tradicional sólo captura dispositivos completos (micrófono o parlantes)
 
 ### 2. Conflicto de Threading: COM Apartments vs CUDA Context
 `PyQt6` inicializa hilos con el modelo Single-Threaded Apartment (STA) de Windows COM al momento de ser importado. Cuando CTranslate2 / PyTorch intentan inicializar el contexto CUDA posteriormente en el mismo hilo, Windows COM genera violaciones de acceso de bajo nivel.
-- **Solución:** Se implementó [`bootstrap.py`](file:///c:/Users/marec/Desktop/Interprete/bootstrap.py), un punto de entrada que pre-inicializa y calienta el motor de IA en GPU antes de que los módulos de PyQt6 sean cargados en memoria.
+- **Solución:** Se implementó [`bootstrap.py`](bootstrap.py), un punto de entrada que pre-inicializa y calienta el motor de IA en GPU antes de que los módulos de PyQt6 sean cargados en memoria.
 
 ### 3. Inyección Dinámica de DLLs de NVIDIA en Windows
-Para evitar errores de carga de `cublas64_*.dll` o `cudnn_*.dll` cuando el usuario instala PyTorch/CUDA mediante pip o wheels independientes, [`ai_engine.py`](file:///c:/Users/marec/Desktop/Interprete/ai_engine.py) escanea dinámicamente las rutas de los paquetes `site-packages/nvidia` y las inyecta en el espacio de búsqueda del sistema operativo mediante `os.add_dll_directory` y `PATH`.
+Para evitar errores de carga de `cublas64_*.dll` o `cudnn_*.dll` cuando el usuario instala PyTorch/CUDA mediante pip o wheels independientes, [`ai_engine.py`](ai_engine.py) escanea dinámicamente las rutas de los paquetes `site-packages/nvidia` y las inyecta en el espacio de búsqueda del sistema operativo mediante `os.add_dll_directory` y `PATH`.
 
 ---
 
@@ -171,3 +171,21 @@ python test_process_loopback.py --pid 12345 --secs 5
 ## Licencia
 
 Distribuido bajo la Licencia MIT. Consulta el archivo `LICENSE` para más información.
+
+## Apariencia y pruebas de la interfaz
+
+El primer arranque mantiene el tema oscuro. El botón del encabezado indica el tema al que puedes cambiar. La ventana conserva la elección en QSettings (LiveWhisper / Assistant, clave ui/theme). Puedes alternar entre claro y oscuro sin reiniciar la sesión ni perder segmentos parciales o finales. Al iniciar la captura se bloquean la selección de proceso y el botón de inicio. El indicador señala la actividad y la barra de estado distingue los errores. Al limpiar el historial vuelve el estado vacío. Las filas pasan a una columna por debajo de 820 píxeles lógicos.
+
+Para uso normal continúa con `python bootstrap.py`. El motor se carga antes de Qt. Las siguientes herramientas independientes solo requieren PyQt6 y no enumeran procesos ni cargan el modelo.
+
+- `python test_ui.py` comprueba contraste, foco, puntero, estados deshabilitados, sesión simulada, idioma, errores, copia, historial, desplazamiento, tamaños y persistencia temporal.
+- `python demo_ui.py` guarda las imágenes de la ventana mediante QWidget.grab en [evidencias](evidencias). Usa seis mensajes ficticios con horas fijas, sin audio ni inferencia. La barra de estado identifica la demostración.
+- Para reproducir [el estado anterior](evidencias/antes.png), ejecutar el mismo demo_ui.py junto al main.py de cc24d5244770d4e1f02a9377eb9568480b0662fd en una carpeta separada.
+
+Las evidencias se tomaron con Windows al 125 %, Python 3.13 y PyQt6 6.10.2. Con esa escala de base, definir QT_SCALE_FACTOR=1.2 únicamente para el proceso de prueba produce 150 % efectivo. Guardar las variantes con sufijo -150 antes de volver a generar las imágenes al 125 %. Usar otro factor si el monitor parte de una escala diferente.
+
+[La CI de Windows](.github/workflows/pruebas-ui.yml) verifica la sintaxis y ejecuta seis pruebas a dos escalas con un trabajador simulado y preferencias temporales. El registro indica las pruebas omitidas.
+
+En la [prueba local del PR #1](https://github.com/mrcastilla8/Live-Whisper-Assistant/pull/1), el modelo medium con CUDA (int8_float16, RTX 3050 Laptop) transcribió voz sintética de Windows en español. La ventana conservó el texto al cambiar de tema. Esta prueba es independiente de la CI.
+
+NO VERIFICADO — Captura WASAPI end-to-end con fuente de audio reproducida por proceso.
