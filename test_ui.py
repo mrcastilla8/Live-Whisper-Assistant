@@ -45,8 +45,12 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(len(w._rows), 1)
         self.assertIn("ES", w._rows[0][0].findChild(ui.QLabel, "stamp").text())
         self.settings.sync()
+        self.assertTrue(w.close())
+        app.processEvents()
         second = ui.InterpreterApp(None, settings=QSettings(self.file, QSettings.Format.IniFormat))
         self.addCleanup(second.close)
+        second.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        second.show()
         self.assertEqual(second._theme, "light")
 
     def test_controls_and_session(self):
@@ -65,13 +69,21 @@ class InterfaceTests(unittest.TestCase):
         instance.start.assert_called_once()
         w._on_worker_status("Escuchando")
         populate(w)
+        first = w._rows[0][0]
+        w._on_transcribed("es", "Parcial", None, 100, 101, False)
+        partial = w._active_labels["es"]
         w._theme_btn.click()
+        self.assertIs(w._rows[0][0], first)
+        self.assertIs(w._active_labels["es"], partial)
+        self.assertEqual(partial.text(), "Parcial")
         self.assertIs(w._worker, instance)
         self.assertTrue(w._live_indicator._visible_dot)
         self.assertFalse(w._start_btn.isEnabled())
         self.assertFalse(w._device_combo.isEnabled())
         self.assertTrue(w._stop_btn.isEnabled())
-        self.assertEqual((w._es_count, w._en_count), (3, 3))
+        w._on_transcribed("es", "Final", None, 100, 104, True)
+        self.assertEqual(partial.text(), "Final")
+        self.assertEqual((w._es_count, w._en_count), (4, 3))
         for lang in ("es", "en", "auto"):
             w._lang_toggle_btn.click()
             instance.set_language.assert_called_with(lang)
@@ -174,4 +186,7 @@ class InterfaceTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    print(f"Escala efectiva de Qt: {app.primaryScreen().devicePixelRatio():.0%}", flush=True)
+    result = unittest.main(verbosity=2, exit=False).result
+    print(f"Pruebas: {result.testsRun} - Omitidas: {len(result.skipped)}")
+    raise SystemExit(0 if result.wasSuccessful() and result.testsRun else 1)

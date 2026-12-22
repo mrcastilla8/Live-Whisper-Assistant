@@ -1,0 +1,29 @@
+name: Pruebas de interfaz
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  interfaz:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install PyQt6==6.10.2 PyQt6-Qt6==6.10.2
+      - name: Verificar sintaxis
+        run: python -m py_compile main.py themes.py demo_ui.py test_ui.py
+      - name: Probar la interfaz simulada sin audio, WASAPI ni inferencia
+        shell: pwsh
+        run: |
+          $base = python -c "from PyQt6.QtWidgets import QApplication; app = QApplication([]); print(app.primaryScreen().devicePixelRatio())"
+          foreach ($scale in 1.25, 1.5) {
+            $env:QT_SCALE_FACTOR = [string]($scale / [double]$base)
+            python test_ui.py
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
