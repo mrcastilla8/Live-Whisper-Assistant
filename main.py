@@ -9,7 +9,7 @@ import sys
 import os
 import logging
 from datetime import datetime
-from typing import Optional, Any
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -28,207 +28,32 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QGraphicsDropShadowEffect,
 )
-from PyQt6.QtCore import Qt, QSize, QTimer, QPropertyAnimation, QEasingCurve, pyqtProperty, QPoint
-from PyQt6.QtGui import QFont, QColor, QPainter, QBrush, QPen
+from PyQt6.QtCore import Qt, QSize, QTimer, QPropertyAnimation, QEasingCurve, QSettings
+from PyQt6.QtGui import QColor, QPainter, QBrush, QPen, QIcon, QPixmap
 
 from process_capture import list_audio_processes
 from worker import AudioWorker
 
-NARROW_LAYOUT_THRESHOLD = 650
+from themes import THEMES, BRAND, mark, stylesheet
 
-# ── Paleta de colores ────────────────────────────────────────────────────────
-
-COLORS = {
-    "bg_main": "#0a0a12",
-    "bg_panel": "#13131f",
-    "bg_text": "#0d0d1a",
-    "border": "#252535",
-    "accent_es": "#3b82f6",      # Azul para español
-    "accent_en": "#8b5cf6",      # Púrpura para inglés
-    "accent_auto": "#14b8a6",    # Teal para automático
-    "accent_es_dim": "#1e3a5f",
-    "accent_en_dim": "#3b2070",
-    "text_primary": "#e2e8f0",
-    "text_secondary": "#94a3b8",
-    "text_timestamp": "#64748b",
-    "success": "#22c55e",
-    "error": "#ef4444",
-    "warning": "#f59e0b",
-    "live_red": "#f43f5e",
-}
+NARROW_LAYOUT_THRESHOLD = 820
 
 
-# ── Estilos CSS globales ────────────────────────────────────────────────────
+def application_icon():
+    """La misma marca vectorial para el título y la barra de tareas."""
+    pixmap = QPixmap(96, 96)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(BRAND))
+    painter.drawRoundedRect(0, 0, 96, 96, 24, 24)
+    painter.setBrush(Qt.GlobalColor.white)
+    for i, height in enumerate((20, 40, 60, 32, 46, 20)):
+        painter.drawRoundedRect(17 + i * 11, (96 - height) // 2, 7, height, 3, 3)
+    painter.end()
+    return QIcon(pixmap)
 
-STYLESHEET = f"""
-QMainWindow {{
-    background-color: {COLORS["bg_main"]};
-}}
-
-QWidget#rootWidget {{
-    background-color: {COLORS["bg_main"]};
-}}
-
-QLabel#headerLabel {{
-    color: {COLORS["text_primary"]};
-    font-family: 'Segoe UI', 'Inter', sans-serif;
-    font-size: 20px;
-    font-weight: bold;
-    padding: 0px;
-}}
-
-QLabel#subtitleLabel {{
-    color: {COLORS["text_secondary"]};
-    font-family: 'Segoe UI', 'Inter', sans-serif;
-    font-size: 12px;
-    padding: 0px;
-}}
-
-QPushButton {{
-    background-color: {COLORS["accent_es"]};
-    color: white;
-    border: none;
-    border-radius: 8px;
-    padding: 8px 14px;
-    font-family: 'Segoe UI', 'Inter', sans-serif;
-    font-size: 13px;
-    font-weight: bold;
-    min-width: 80px;
-}}
-
-QPushButton:hover {{
-    background-color: #2563eb;
-}}
-
-QPushButton:pressed {{
-    background-color: #1d4ed8;
-}}
-
-QPushButton:disabled {{
-    background-color: #1e293b;
-    color: #475569;
-}}
-
-QPushButton#stopBtn {{
-    background-color: {COLORS["error"]};
-}}
-
-QPushButton#stopBtn:hover {{
-    background-color: #dc2626;
-}}
-
-QPushButton#stopBtn:disabled {{
-    background-color: #1e293b;
-    color: #475569;
-}}
-
-QPushButton#clearBtn {{
-    background-color: transparent;
-    color: {COLORS["text_secondary"]};
-    border: 1px solid {COLORS["border"]};
-    min-width: 80px;
-}}
-
-QPushButton#clearBtn:hover {{
-    background-color: {COLORS["border"]};
-    color: {COLORS["text_primary"]};
-}}
-
-QPushButton#refreshBtn {{
-    background-color: transparent;
-    color: {COLORS["text_secondary"]};
-    border: 1px solid {COLORS["border"]};
-    border-radius: 8px;
-    padding: 9px 12px;
-    min-width: 36px;
-    font-size: 14px;
-}}
-
-QPushButton#refreshBtn:hover {{
-    background-color: {COLORS["border"]};
-    color: {COLORS["text_primary"]};
-}}
-
-QPushButton#newMsgBtn {{
-    background-color: {COLORS["accent_es"]};
-    color: white;
-    border: none;
-    border-radius: 16px;
-    padding: 6px 16px;
-    font-size: 12px;
-    min-width: 0px;
-}}
-
-QComboBox {{
-    background-color: {COLORS["bg_text"]};
-    color: {COLORS["text_primary"]};
-    border: 1px solid {COLORS["border"]};
-    border-radius: 8px;
-    padding: 8px 12px;
-    font-family: 'Segoe UI', 'Inter', sans-serif;
-    font-size: 12px;
-    min-width: 150px;
-}}
-
-QComboBox QLineEdit {{
-    background-color: transparent;
-    color: {COLORS["text_primary"]};
-    border: none;
-    font-family: 'Segoe UI', 'Inter', sans-serif;
-    font-size: 12px;
-}}
-
-QComboBox::drop-down {{
-    border: none;
-    width: 24px;
-}}
-
-QComboBox QAbstractItemView {{
-    background-color: {COLORS["bg_panel"]};
-    color: {COLORS["text_primary"]};
-    border: 1px solid {COLORS["border"]};
-    selection-background-color: {COLORS["accent_es_dim"]};
-}}
-
-QComboBox:disabled {{
-    color: #475569;
-}}
-
-QStatusBar {{
-    background-color: {COLORS["bg_panel"]};
-    color: {COLORS["text_secondary"]};
-    border-top: 1px solid {COLORS["border"]};
-    font-family: 'Segoe UI', 'Inter', sans-serif;
-    font-size: 11px;
-    padding: 4px;
-}}
-
-QScrollArea {{
-    background-color: {COLORS["bg_text"]};
-    border: 1px solid {COLORS["border"]};
-    border-radius: 10px;
-}}
-
-QScrollBar:vertical {{
-    background: {COLORS["bg_panel"]};
-    width: 8px;
-    border-radius: 4px;
-    margin: 0px;
-}}
-
-QScrollBar::handle:vertical {{
-    background: {COLORS["border"]};
-    border-radius: 4px;
-    min-height: 20px;
-}}
-
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
-    height: 0px;
-}}
-"""
-
-
-# ── Widget: Indicador "En Vivo" animado ──────────────────────────────────────
 
 class LiveIndicator(QWidget):
     """Punto circular parpadeante que indica estado de escucha activa."""
@@ -236,13 +61,16 @@ class LiveIndicator(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(12, 12)
-        self._opacity = 1.0
-        self._color = QColor(COLORS["live_red"])
+        self._color = QColor()
         self._visible_dot = False
 
         self._anim_timer = QTimer(self)
         self._anim_timer.timeout.connect(self._blink)
         self._blink_state = True
+
+    def set_color(self, color):
+        self._color = QColor(color)
+        self.update()
 
     def set_active(self, active: bool):
         self._visible_dot = active
@@ -261,7 +89,7 @@ class LiveIndicator(QWidget):
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor(COLORS["live_red"])
+        color = QColor(self._color)
         if not self._blink_state:
             color.setAlpha(80)
         painter.setBrush(QBrush(color))
@@ -272,40 +100,26 @@ class LiveIndicator(QWidget):
 # ── Widget: Toast de notificación ───────────────────────────────────────────
 
 class ToastNotification(QFrame):
-    """Banner temporal que aparece y desaparece con animación para errores o avisos."""
+    """Banner temporal para errores y avisos."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("toast")
-        self.setStyleSheet("""
-            QFrame#toast {
-                background-color: #450a0a;
-                border: 1px solid #f43f5e;
-                border-radius: 8px;
-                padding: 4px;
-            }
-        """)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
 
         self._icon_lbl = QLabel("❌")
-        self._icon_lbl.setStyleSheet("font-size: 14px; background: transparent; border: none;")
         layout.addWidget(self._icon_lbl)
 
         self._msg_lbl = QLabel("")
-        self._msg_lbl.setStyleSheet(
-            f"color: #fca5a5; font-size: 12px; font-family: 'Segoe UI', sans-serif;"
-            f"background: transparent; border: none;"
-        )
+        self._msg_lbl.setTextFormat(Qt.TextFormat.PlainText)
         self._msg_lbl.setWordWrap(True)
         layout.addWidget(self._msg_lbl, stretch=1)
 
         close_btn = QPushButton("×")
-        close_btn.setFixedSize(20, 20)
-        close_btn.setStyleSheet(
-            "background: transparent; color: #fca5a5; font-size: 16px;"
-            "border: none; padding: 0; min-width: 0;"
-        )
+        close_btn.setFixedSize(28, 28)
+        close_btn.setAccessibleName("Cerrar aviso")
+        close_btn.setObjectName("dismiss")
         close_btn.clicked.connect(self.hide_toast)
         layout.addWidget(close_btn)
 
@@ -347,8 +161,11 @@ class NewMessagesButton(QPushButton):
 class InterpreterApp(QMainWindow):
     """Ventana principal del asistente de interpretación."""
 
-    def __init__(self, engine):
+    def __init__(self, engine, *, settings=None):
         super().__init__()
+        self._settings = settings if settings is not None else QSettings("LiveWhisper", "Assistant")
+        saved = self._settings.value("ui/theme", "dark")
+        self._theme = saved if saved in THEMES else "dark"
         self._engine = engine
         self._worker = None
         self._es_count = 0
@@ -364,6 +181,17 @@ class InterpreterApp(QMainWindow):
         self._active_time_labels = {"es": None, "en": None}
         self._active_widgets = {"es": None, "en": None}
         self._init_ui()
+        self._apply_theme()
+
+    def _toggle_theme(self):
+        self._theme = "light" if self._theme == "dark" else "dark"
+        self._apply_theme()
+        self._settings.setValue("ui/theme", self._theme)
+
+    def _apply_theme(self):
+        self._theme_btn.setText("☾  Tema oscuro" if self._theme == "light" else "☀  Tema claro")
+        self._live_indicator.set_color(THEMES[self._theme]["error"])
+        self.setStyleSheet(stylesheet(self._theme))
 
     # ── Construcción de la UI ────────────────────────────────────────────
 
@@ -371,7 +199,6 @@ class InterpreterApp(QMainWindow):
         self.setWindowTitle("Intérprete en Tiempo Real — ES ↔ EN")
         self.setMinimumSize(QSize(500, 500))
         self.resize(960, 720)
-        self.setStyleSheet(STYLESHEET)
 
         central = QWidget()
         central.setObjectName("rootWidget")
@@ -384,14 +211,19 @@ class InterpreterApp(QMainWindow):
         header_layout = QHBoxLayout()
         header_layout.setSpacing(10)
 
+        self.setWindowIcon(application_icon())
+        self._brand = QLabel()
+        self._brand.setPixmap(self.windowIcon().pixmap(QSize(44, 44)))
+        header_layout.addWidget(self._brand)
+
         title_block = QVBoxLayout()
         title_block.setSpacing(2)
 
-        header_lbl = QLabel("🎧  Intérprete en Tiempo Real")
+        header_lbl = QLabel("Live Whisper")
         header_lbl.setObjectName("headerLabel")
         title_block.addWidget(header_lbl)
 
-        subtitle = QLabel("Transcripción automática · Español ↔ Inglés")
+        subtitle = QLabel("Transcripción en tiempo real  ·  ES / EN")
         subtitle.setObjectName("subtitleLabel")
         title_block.addWidget(subtitle)
 
@@ -400,12 +232,8 @@ class InterpreterApp(QMainWindow):
 
         # Indicador de estado "EN VIVO"
         self._live_indicator = LiveIndicator()
-        self._live_label = QLabel("EN VIVO")
-        self._live_label.setStyleSheet(
-            f"color: {COLORS['live_red']}; font-family: 'Segoe UI'; font-size: 11px;"
-            f"font-weight: bold; letter-spacing: 1px;"
-        )
-        self._live_label.hide()
+        self._live_label = QLabel("Sin captura")
+        self._live_label.setObjectName("liveLabel")
         self._live_indicator.hide()
 
         live_layout = QHBoxLayout()
@@ -414,6 +242,11 @@ class InterpreterApp(QMainWindow):
         live_layout.addWidget(self._live_label)
         header_layout.addLayout(live_layout)
 
+        self._theme_btn = QPushButton()
+        self._theme_btn.setObjectName("themeBtn")
+        self._theme_btn.setToolTip("Cambiar la apariencia sin interrumpir la sesión")
+        self._theme_btn.clicked.connect(self._toggle_theme)
+        header_layout.addWidget(self._theme_btn)
         root_layout.addLayout(header_layout)
 
         # ── Toast de error (debajo del header, arriba de controles) ─────
@@ -423,30 +256,31 @@ class InterpreterApp(QMainWindow):
         # ── Separador ────────────────────────────────────────────────────
         separator = QFrame()
         separator.setFrameShape(QFrame.Shape.HLine)
-        separator.setStyleSheet(f"color: {COLORS['border']}; background-color: {COLORS['border']}; border: none; max-height: 1px;")
+        separator.setObjectName("separator")
         root_layout.addWidget(separator)
 
         # ── Barra de controles (Responsiva) ──────────────────────────────
-        self._controls_container = QWidget()
-        self._controls_container.setStyleSheet("background: transparent;")
+        self._controls_container = QFrame()
+        self._controls_container.setObjectName("controls")
         controls_main_layout = QVBoxLayout(self._controls_container)
-        controls_main_layout.setContentsMargins(0, 0, 0, 0)
+        controls_main_layout.setContentsMargins(10, 9, 10, 9)
         controls_main_layout.setSpacing(6)
 
         row1_widget = QWidget()
-        row1_widget.setStyleSheet("background: transparent;")
         self._controls_row1_layout = QHBoxLayout(row1_widget)
         self._controls_row1_layout.setContentsMargins(0, 0, 0, 0)
         self._controls_row1_layout.setSpacing(8)
 
         self._row2_container = QWidget()
-        self._row2_container.setStyleSheet("background: transparent;")
         self._controls_row2_layout = QHBoxLayout(self._row2_container)
         self._controls_row2_layout.setContentsMargins(0, 0, 0, 0)
         self._controls_row2_layout.setSpacing(8)
 
         # Selector de dispositivo
         self._device_combo = QComboBox()
+        self._device_combo.setMinimumWidth(135)
+        self._device_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self._device_combo.setAccessibleName("Proceso de audio")
         self._device_combo.setEditable(True)
         self._device_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self._device_combo.lineEdit().setPlaceholderText("Escribe para buscar un proceso...")
@@ -458,28 +292,22 @@ class InterpreterApp(QMainWindow):
         self._populate_devices()
 
         # Botón refrescar dispositivos
-        self._refresh_btn = QPushButton("🔄")
+        self._refresh_btn = QPushButton("↻  Actualizar")
         self._refresh_btn.setObjectName("refreshBtn")
-        self._refresh_btn.setToolTip("Actualizar lista de dispositivos")
+        self._refresh_btn.setToolTip("Actualizar lista de procesos")
         self._refresh_btn.clicked.connect(self._on_refresh_devices)
 
         # Botón Cambiar Idioma (Toggle)
-        self._lang_toggle_btn = QPushButton("Idioma: ✨ AUTO")
+        self._lang_toggle_btn = QPushButton("Automático")
         self._lang_toggle_btn.setObjectName("langToggleBtn")
         self._lang_toggle_btn.setToolTip("Cambiar idioma de transcripción (AUTO/ES/EN)")
-        self._lang_toggle_btn.setStyleSheet(f"""
-            QPushButton#langToggleBtn {{
-                background-color: {COLORS["accent_auto"]};
-                color: white;
-            }}
-            QPushButton#langToggleBtn:hover {{
-                background-color: #0d9488;
-            }}
-        """)
+        self._lang_toggle_btn.setAccessibleName("Idioma de transcripción: Automático")
+        self._lang_toggle_btn.setProperty("language", "auto")
         self._lang_toggle_btn.clicked.connect(self._on_toggle_language)
 
         # Botón Iniciar
         self._start_btn = QPushButton("▶  Iniciar")
+        self._start_btn.setObjectName("startBtn")
         self._start_btn.clicked.connect(self._on_start)
 
         # Botón Detener
@@ -489,7 +317,7 @@ class InterpreterApp(QMainWindow):
         self._stop_btn.clicked.connect(self._on_stop)
 
         # Botón Limpiar
-        self._clear_btn = QPushButton("🗑  Limpiar")
+        self._clear_btn = QPushButton("Limpiar")
         self._clear_btn.setObjectName("clearBtn")
         self._clear_btn.clicked.connect(self._on_clear)
 
@@ -512,28 +340,19 @@ class InterpreterApp(QMainWindow):
         headers_layout.setContentsMargins(0, 2, 0, 2)
         headers_layout.setSpacing(10)
 
-        self._es_header = QLabel("  🇪🇸  ESPAÑOL")
-        self._es_header.setStyleSheet(
-            f"color: {COLORS['accent_es']}; font-weight: bold; font-size: 13px;"
-            f"background-color: {COLORS['accent_es_dim']}; border-radius: 6px;"
-            f"padding: 5px 14px; border: 1px solid {COLORS['border']};"
-        )
+        self._es_header = QLabel("ES     Español")
+        self._es_header.setObjectName("esHeader")
         self._es_header.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         headers_layout.addWidget(self._es_header, stretch=1)
 
-        self._en_header = QLabel("  🇺🇸  ENGLISH")
-        self._en_header.setStyleSheet(
-            f"color: {COLORS['accent_en']}; font-weight: bold; font-size: 13px;"
-            f"background-color: {COLORS['accent_en_dim']}; border-radius: 6px;"
-            f"padding: 5px 14px; border: 1px solid {COLORS['border']};"
-        )
+        self._en_header = QLabel("EN     English")
+        self._en_header.setObjectName("enHeader")
         self._en_header.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         headers_layout.addWidget(self._en_header, stretch=1)
         root_layout.addLayout(headers_layout)
 
         # ── Área de scroll unificada ─────────────────────────────────────
         scroll_container = QWidget()
-        scroll_container.setStyleSheet("background: transparent;")
         scroll_container_layout = QVBoxLayout(scroll_container)
         scroll_container_layout.setContentsMargins(0, 0, 0, 0)
         scroll_container_layout.setSpacing(0)
@@ -546,44 +365,39 @@ class InterpreterApp(QMainWindow):
         self._scroll_area.verticalScrollBar().valueChanged.connect(self._on_scroll_changed)
 
         self._scroll_widget = QWidget()
-        self._scroll_widget.setStyleSheet(f"background-color: {COLORS['bg_text']};")
+        self._scroll_widget.setObjectName("history")
+        # Usar heightForWidth del layout. El mínimo de QLabel con wordWrap
+        # sobreestima la altura antes de conocer el ancho de cada columna.
+        self._scroll_widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
         self._scroll_layout = QVBoxLayout(self._scroll_widget)
-        self._scroll_layout.setContentsMargins(10, 10, 10, 10)
+        self._scroll_layout.setContentsMargins(14, 10, 14, 10)
         self._scroll_layout.setSpacing(0)
 
         # ── Estado vacío ─────────────────────────────────────────────────
         self._empty_state = QWidget()
-        self._empty_state.setStyleSheet("background: transparent;")
         empty_layout = QVBoxLayout(self._empty_state)
         empty_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_layout.setSpacing(10)
 
         empty_icon = QLabel("🎙️")
-        empty_icon.setStyleSheet("font-size: 48px; background: transparent; border: none;")
+        empty_icon.setObjectName("emptyIcon")
         empty_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_layout.addWidget(empty_icon)
 
         empty_title = QLabel("Sin transcripciones aún")
-        empty_title.setStyleSheet(
-            f"color: {COLORS['text_secondary']}; font-size: 16px; font-weight: bold;"
-            f"font-family: 'Segoe UI', sans-serif; background: transparent; border: none;"
-        )
+        empty_title.setObjectName("emptyTitle")
         empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_layout.addWidget(empty_title)
 
         empty_hint = QLabel(
-            "Selecciona un dispositivo de audio y presiona\n▶ Iniciar para comenzar a transcribir."
+            "Selecciona un proceso y presiona\n▶ Iniciar para comenzar a transcribir."
         )
-        empty_hint.setStyleSheet(
-            f"color: {COLORS['text_timestamp']}; font-size: 12px;"
-            f"font-family: 'Segoe UI', sans-serif; background: transparent; border: none;"
-        )
+        empty_hint.setObjectName("hint")
         empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_layout.addWidget(empty_hint)
 
-        self._scroll_layout.addStretch()
-        self._scroll_layout.addWidget(self._empty_state)
-        self._scroll_layout.addStretch()
+        self._scroll_layout.addWidget(self._empty_state, 1)
+        self._scroll_layout.addStretch(0)
 
         self._scroll_area.setWidget(self._scroll_widget)
         scroll_container_layout.addWidget(self._scroll_area)
@@ -598,18 +412,12 @@ class InterpreterApp(QMainWindow):
         # ── Pie: contadores ──────────────────────────────────────────────
         counters_layout = QHBoxLayout()
         self._es_counter = QLabel("0 segmentos")
-        self._es_counter.setStyleSheet(
-            f"color: {COLORS['text_timestamp']}; font-size: 11px;"
-            f"font-family: 'Segoe UI', sans-serif;"
-        )
+        self._es_counter.setObjectName("counter")
         self._es_counter.setAlignment(Qt.AlignmentFlag.AlignLeft)
         counters_layout.addWidget(self._es_counter, stretch=1)
 
         self._en_counter = QLabel("0 segments")
-        self._en_counter.setStyleSheet(
-            f"color: {COLORS['text_timestamp']}; font-size: 11px;"
-            f"font-family: 'Segoe UI', sans-serif;"
-        )
+        self._en_counter.setObjectName("counter")
         self._en_counter.setAlignment(Qt.AlignmentFlag.AlignRight)
         counters_layout.addWidget(self._en_counter, stretch=1)
         root_layout.addLayout(counters_layout)
@@ -617,7 +425,7 @@ class InterpreterApp(QMainWindow):
         # ── Barra de estado ──────────────────────────────────────────────
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
-        self._set_status("Listo. Selecciona un dispositivo e inicia.", "neutral")
+        self._set_status("Selecciona un proceso para comenzar.", "neutral")
         self._update_responsive_layout(self.width())
 
     # ── Helpers de UI ────────────────────────────────────────────────────
@@ -634,50 +442,16 @@ class InterpreterApp(QMainWindow):
 
     def _set_status(self, message: str, kind: str = "neutral"):
         """Actualiza la barra de estado con color según el tipo de mensaje."""
-        colors = {
-            "neutral": COLORS["text_secondary"],
-            "success": COLORS["success"],
-            "error": COLORS["error"],
-            "warning": COLORS["warning"],
-            "live": COLORS["live_red"],
-        }
-        color = colors.get(kind, COLORS["text_secondary"])
-        self._status_bar.setStyleSheet(
-            f"QStatusBar {{ background-color: {COLORS['bg_panel']}; color: {color};"
-            f"border-top: 1px solid {COLORS['border']};"
-            f"font-family: 'Segoe UI', 'Inter', sans-serif; font-size: 11px; padding: 4px; }}"
-        )
+        mark(self._status_bar, "kind", kind)
         self._status_bar.showMessage(message)
 
     def _set_live_state(self, active: bool):
         """Muestra u oculta el indicador 'EN VIVO' y cambia el borde del scroll."""
         self._live_indicator.set_active(active)
-        if active:
-            self._live_indicator.show()
-            self._live_label.show()
-            self._scroll_area.setStyleSheet(
-                f"QScrollArea {{ background-color: {COLORS['bg_text']};"
-                f"border: 1px solid {COLORS['accent_es']}44;"
-                f"border-radius: 10px; }}"
-                + self._scroll_bar_style()
-            )
-        else:
-            self._live_indicator.hide()
-            self._live_label.hide()
-            self._scroll_area.setStyleSheet(
-                f"QScrollArea {{ background-color: {COLORS['bg_text']};"
-                f"border: 1px solid {COLORS['border']};"
-                f"border-radius: 10px; }}"
-                + self._scroll_bar_style()
-            )
-
-    def _scroll_bar_style(self):
-        return (
-            f"QScrollBar:vertical {{ background: {COLORS['bg_panel']}; width: 8px;"
-            f"border-radius: 4px; margin: 0px; }}"
-            f"QScrollBar::handle:vertical {{ background: {COLORS['border']}; border-radius: 4px; min-height: 20px; }}"
-            f"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}"
-        )
+        self._live_indicator.setVisible(active)
+        self._live_label.setText("EN VIVO" if active else "Sin captura")
+        mark(self._live_label, "active", active)
+        mark(self._scroll_area, "active", active)
 
     def _reposition_new_msg_btn(self):
         """Posiciona el botón flotante en el centro-inferior del scroll."""
@@ -697,6 +471,8 @@ class InterpreterApp(QMainWindow):
 
     def _update_responsive_layout(self, width: int):
         is_narrow = width < NARROW_LAYOUT_THRESHOLD
+
+        self._brand.setVisible(not is_narrow)
 
         # 1. Mostrar/ocultar cabeceras de columna
         self._es_header.setVisible(not is_narrow)
@@ -767,6 +543,8 @@ class InterpreterApp(QMainWindow):
 
     def _auto_scroll(self):
         """Hace scroll al final solo si el usuario no subió manualmente."""
+        if not self._rows:
+            return
         if self._user_scrolled_up:
             self._new_msg_btn.show()
             self._reposition_new_msg_btn()
@@ -840,7 +618,8 @@ class InterpreterApp(QMainWindow):
         self._device_combo.setEnabled(False)
         self._refresh_btn.setEnabled(False)
 
-        self._set_status("⟳  Iniciando motor de IA...", "neutral")
+        self._live_label.setText("Iniciando")
+        self._set_status("Iniciando captura...", "neutral")
 
     def _on_stop(self):
         """Detiene la captura de forma segura."""
@@ -851,9 +630,9 @@ class InterpreterApp(QMainWindow):
     def _on_clear(self):
         """Limpia el área de transcripciones."""
         # Eliminar todos los widgets de filas de contenido
-        # Mantenemos los 3 elementos originales: stretch, empty_state, stretch
-        while self._scroll_layout.count() > 3:
-            item = self._scroll_layout.takeAt(3)
+        # El primer widget es el estado vacío y el último es el espaciador.
+        while self._scroll_layout.count() > 2:
+            item = self._scroll_layout.takeAt(1)
             if item.widget():
                 item.widget().deleteLater()
 
@@ -865,49 +644,21 @@ class InterpreterApp(QMainWindow):
         self._active_labels = {"es": None, "en": None}
         self._active_time_labels = {"es": None, "en": None}
         self._active_widgets = {"es": None, "en": None}
+        self._user_scrolled_up = False
+        self._new_msg_btn.hide()
+        if self._is_animating_scroll:
+            self._scroll_anim.stop()
+            self._is_animating_scroll = False
+        self._scroll_layout.setStretch(1, 0)
         self._empty_state.show()
 
     def _on_toggle_language(self):
         """Alterna el idioma de transcripción entre AUTO, ES y EN."""
-        if self._current_lang == "auto":
-            self._current_lang = "es"
-            self._lang_toggle_btn.setText("Idioma: 🇪🇸 ES")
-            self._lang_toggle_btn.setStyleSheet(f"""
-                QPushButton#langToggleBtn {{
-                    background-color: {COLORS["accent_es"]};
-                    color: white;
-                }}
-                QPushButton#langToggleBtn:hover {{
-                    background-color: #2563eb;
-                }}
-            """)
-            self._toast.show_toast("Idioma cambiado a ESPAÑOL 🇪🇸", icon="ℹ️", duration_ms=3000)
-        elif self._current_lang == "es":
-            self._current_lang = "en"
-            self._lang_toggle_btn.setText("Idioma: 🇺🇸 EN")
-            self._lang_toggle_btn.setStyleSheet(f"""
-                QPushButton#langToggleBtn {{
-                    background-color: {COLORS["accent_en"]};
-                    color: white;
-                }}
-                QPushButton#langToggleBtn:hover {{
-                    background-color: #7c3aed;
-                }}
-            """)
-            self._toast.show_toast("Idioma cambiado a INGLÉS 🇺🇸", icon="ℹ️", duration_ms=3000)
-        else:
-            self._current_lang = "auto"
-            self._lang_toggle_btn.setText("Idioma: ✨ AUTO")
-            self._lang_toggle_btn.setStyleSheet(f"""
-                QPushButton#langToggleBtn {{
-                    background-color: {COLORS["accent_auto"]};
-                    color: white;
-                }}
-                QPushButton#langToggleBtn:hover {{
-                    background-color: #0d9488;
-                }}
-            """)
-            self._toast.show_toast("Idioma cambiado a AUTO ✨", icon="ℹ️", duration_ms=3000)
+        self._current_lang = {"auto": "es", "es": "en", "en": "auto"}[self._current_lang]
+        labels = {"es": "Español", "en": "English", "auto": "Automático"}
+        self._lang_toggle_btn.setText(labels[self._current_lang])
+        self._lang_toggle_btn.setAccessibleName("Idioma de transcripción: " + labels[self._current_lang])
+        mark(self._lang_toggle_btn, "language", self._current_lang)
 
         # Notificar al worker si está activo
         if self._worker and self._worker.isRunning():
@@ -918,7 +669,7 @@ class InterpreterApp(QMainWindow):
         ts_start = datetime.fromtimestamp(start_time).strftime("%H:%M:%S")
         ts_end   = datetime.fromtimestamp(end_time).strftime("%H:%M:%S")
         duration_s = end_time - start_time
-        time_label = f"{ts_start} → {ts_end}  ◔ {duration_s:.1f}s"
+        time_label = f"{language.upper()}    {ts_start} – {ts_end}    {duration_s:.1f} s"
 
         active_lbl = self._active_labels.get(language)
         active_time_lbl = self._active_time_labels.get(language)
@@ -1016,18 +767,13 @@ class InterpreterApp(QMainWindow):
         el orden cronológico visual entre los dos idiomas.
         """
         # Ocultar estado vacío al agregar la primera fila
-        if self._empty_state.isVisible():
+        if not self._empty_state.isHidden():
             self._empty_state.hide()
+            self._scroll_layout.setStretch(1, 1)
 
         is_es      = (language == "es")
-        accent     = COLORS["accent_es"]    if is_es else COLORS["accent_en"]
-        accent_dim = COLORS["accent_es_dim"] if is_es else COLORS["accent_en_dim"]
-        flag_prefix = "🇪🇸 ES  •  " if is_es else "🇺🇸 EN  •  "
-        display_tag = f"{flag_prefix}{time_label}"
-
         # Contenedor de fila
         row_widget = QWidget()
-        row_widget.setStyleSheet("background: transparent;")
         row_layout = QHBoxLayout(row_widget)
         row_layout.setContentsMargins(0, 3, 0, 3)
         row_layout.setSpacing(10)
@@ -1036,77 +782,49 @@ class InterpreterApp(QMainWindow):
             frame = QFrame()
             frame.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
             cell_layout = QVBoxLayout(frame)
-            cell_layout.setContentsMargins(12, 10, 12, 10)
-            cell_layout.setSpacing(6)
+            cell_layout.setContentsMargins(14, 8, 14, 10)
+            cell_layout.setSpacing(4)
 
             txt_lbl = None
             ts_lbl = None
 
             if filled:
-                frame.setStyleSheet(
-                    f"QFrame {{"
-                    f"  border: 1px solid {COLORS['border']};"
-                    f"  border-left: 4px solid {accent};"
-                    f"  background-color: {accent_dim}1a;"
-                    f"  border-radius: 12px;"
-                    f"}}"
-                )
+                frame.setObjectName("esBubble" if is_es else "enBubble")
 
                 # Header container for metadata & copy button
                 header_widget = QWidget()
-                header_widget.setStyleSheet("background: transparent; border: none;")
                 header_layout = QHBoxLayout(header_widget)
                 header_layout.setContentsMargins(0, 0, 0, 0)
                 header_layout.setSpacing(6)
 
                 # Etiqueta de tiempo e idioma
-                ts_lbl = QLabel(display_tag)
-                ts_lbl.setStyleSheet(
-                    f"color: {COLORS['text_timestamp']}; font-size: 10px;"
-                    f"font-family: 'Segoe UI', 'Inter', sans-serif;"
-                    f"border: none; background: transparent; letter-spacing: 0.3px;"
-                )
+                ts_lbl = QLabel(time_label)
+                ts_lbl.setObjectName("stamp")
                 header_layout.addWidget(ts_lbl)
                 header_layout.addStretch()
 
                 # Botón de copiar
-                copy_btn = QPushButton("📋")
-                copy_btn.setFixedSize(20, 20)
+                copy_btn = QPushButton("Copiar")
+                copy_btn.setFixedWidth(68)
                 copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
                 copy_btn.setToolTip("Copiar texto")
-                copy_btn.setStyleSheet("""
-                    QPushButton {
-                        background: transparent;
-                        border: none;
-                        color: #64748b;
-                        font-size: 11px;
-                        min-width: 0px;
-                        padding: 0px;
-                    }
-                    QPushButton:hover {
-                        color: #e2e8f0;
-                    }
-                """)
+                copy_btn.setObjectName("copyBtn")
                 header_layout.addWidget(copy_btn)
                 cell_layout.addWidget(header_widget)
 
                 # Texto de la transcripción
                 txt_lbl = QLabel(text)
+                txt_lbl.setTextFormat(Qt.TextFormat.PlainText)
                 txt_lbl.setWordWrap(True)
                 txt_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
                 txt_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-                txt_lbl.setStyleSheet(
-                    f"color: {COLORS['text_primary']}; font-size: 14px; line-height: 1.5;"
-                    f"font-family: 'Segoe UI', 'Inter', sans-serif;"
-                    f"border: none; background: transparent;"
-                )
+                txt_lbl.setObjectName("segment")
                 cell_layout.addWidget(txt_lbl)
 
                 # Conectar el botón de copiado con el label del texto actual
                 copy_btn.clicked.connect(lambda: self._copy_to_clipboard(txt_lbl.text(), copy_btn))
             else:
                 # Celda vacía: placeholder invisible
-                frame.setStyleSheet("border: none; background: transparent;")
                 spacer_lbl = QLabel("")
                 spacer_lbl.setMinimumHeight(1)
                 cell_layout.addWidget(spacer_lbl)
@@ -1130,7 +848,7 @@ class InterpreterApp(QMainWindow):
         self._rows.append((row_widget, es_cell, en_cell, is_es))
 
         # Insertar ANTES del stretch final (índice count-1 corresponde al último stretch)
-        self._scroll_layout.insertWidget(self._scroll_layout.count(), row_widget)
+        self._scroll_layout.insertWidget(self._scroll_layout.count() - 1, row_widget)
 
         # Scroll inteligente: solo si el usuario no subió
         QTimer.singleShot(50, self._auto_scroll)
@@ -1142,11 +860,18 @@ class InterpreterApp(QMainWindow):
     def _copy_to_clipboard(self, text: str, button: QPushButton):
         """Copia el texto dado al portapapeles y provee una microinteracción de confirmación."""
         QApplication.clipboard().setText(text)
-        button.setText("✓")
+        button.setText("Copiado")
         button.setToolTip("¡Copiado!")
         # Restaurar el botón original después de 1.5s
-        QTimer.singleShot(1500, lambda: (button.setText("📋"), button.setToolTip("Copiar texto")))
-        self._set_status("✓ Texto copiado al portapapeles.", "success")
+        timer = button.findChild(QTimer, "copyReset")
+        if timer is None:
+            timer = QTimer(button)
+            timer.setObjectName("copyReset")
+            timer.setSingleShot(True)
+            timer.timeout.connect(lambda: button.setText("Copiar"))
+            timer.timeout.connect(lambda: button.setToolTip("Copiar texto"))
+        timer.start(1500)
+
 
     # ── Cierre ───────────────────────────────────────────────────────────
 
